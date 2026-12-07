@@ -187,7 +187,7 @@ class App:
                  full_remind_days: float = 30.0, source_url: str = "",
                  config_path: str | None = None, charge_on_a: float = 20.0,
                  def_low_pct: float = 20.0, service_due_mi: float = 500.0,
-                 temp_unit: str = "F"):
+                 temp_unit: str = "F", vin: str | None = None):
         self.db_path = db_path
         self.pack_count = pack_count
         self.capacity_ah = capacity_ah
@@ -200,6 +200,7 @@ class App:
         self.def_low_pct = def_low_pct
         self.service_due_mi = service_due_mi
         self.temp_unit = temp_unit
+        self.vin = vin
         self.sessions = auth.Sessions(config_path) if config_path else None
         self.wifi_status_dir = wifiap.STATUS_DIR      # written by the cerberus-wifi service
         self.gx_port_status_dir = gxport.STATUS_DIR   # written by the cerberus-gx-port service
@@ -213,7 +214,7 @@ class App:
                    full_remind_days=ui.full_remind_days, source_url=ui.source_url,
                    config_path=config_path, charge_on_a=ui.charge_on_a,
                    def_low_pct=ui.def_low_pct, service_due_mi=ui.service_due_mi,
-                   temp_unit=ui.temperature_unit)
+                   temp_unit=ui.temperature_unit, vin=ui.vin)
 
     def reload(self) -> None:
         """Pick up a settings change without restarting (sessions survive)."""
@@ -225,6 +226,7 @@ class App:
         self.def_low_pct = ui.def_low_pct
         self.service_due_mi = ui.service_due_mi
         self.temp_unit = ui.temperature_unit
+        self.vin = ui.vin
 
     def learned(self, conn: sqlite3.Connection, now: int) -> dict:
         """cerberus.learn's proposals, cached: they read 90 days of history
@@ -247,7 +249,7 @@ class App:
                            full_remind_days=self.full_remind_days,
                            def_low_pct=self.def_low_pct,
                            service_due_mi=self.service_due_mi,
-                           temp_unit=self.temp_unit)
+                           temp_unit=self.temp_unit, vin=self.vin)
 
 
 # Sent on every UI response. frame-ancestors 'none' is the modern rule; X-Frame-Options covers

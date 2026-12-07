@@ -214,6 +214,9 @@ th { color: var(--muted); font-weight: 500; }
 .section-label { font-size: 13px; color: var(--muted); margin: 20px 0 8px; font-weight: 500; }
 .events a { color: inherit; text-decoration: none; }
 .events a:hover { text-decoration: underline; }
+.recall details { margin-top: 4px; font-size: 13px; }
+.recall details p { margin: 6px 0 0; }
+.recall .tag { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 3px; font-size: 11px; font-weight: 600; background: var(--grid); }
 .chart .limit { stroke: var(--text-2); stroke-width: 1; shape-rendering: crispEdges; }
 
 /* History */

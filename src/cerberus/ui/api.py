@@ -16,6 +16,7 @@ from datetime import tzinfo
 
 from .. import findings as findings_mod
 from .. import findings_log as findings_log_mod
+from .. import recalls as recalls_mod
 from .. import service_log
 from ..detectors import KV_LAST_FULL_CHARGE
 from ..live import KV_SNAPSHOT
@@ -56,6 +57,7 @@ class Context:
     def_low_pct: float = findings_mod.Settings.def_low_pct
     service_due_mi: float = findings_mod.Settings.service_due_mi
     temp_unit: str = findings_mod.Settings.temp_unit
+    vin: str | None = None              # set with vehicle.recalls on: the Chassis tab's recalls
 
     def findings_settings(self) -> findings_mod.Settings:
         return findings_mod.Settings(tz=self.tz, path_limit_mohm=self.path_limit_mohm,
@@ -315,6 +317,7 @@ def chassis_view(conn: sqlite3.Connection, ctx: Context, now: int | None = None,
                        "coolant_max_c": m.get("coolant_max_c")})
     out["drives"] = drives
     out["service_log"] = service_log.view(conn, service or [], ctx.tz)
+    out["recalls"] = recalls_mod.view(recalls_mod.load(_kv(conn, recalls_mod.KV_KEY)), ctx.vin)
     return out
 
 

@@ -21,6 +21,7 @@ from . import gxport as gxport_mod
 from . import wifiap as wifiap_mod
 from . import obd as obd_mod
 from . import profile as profile_mod
+from . import recalls as recalls_mod
 from . import solar_path as solar_path_mod
 
 
@@ -80,6 +81,14 @@ BETA_SYNC_TABLES = ("events", "finding_log", "battery_samples", "solar_samples",
                     "ac_samples", "cabin_samples", "temperature_samples", "device_settings", "weather_samples",
                     "collector_uptime", "cerbo_wifi_samples")
 HIGH_RATE_SYNC_TABLES = ("cell_samples", "pack_ble_samples", "obd_samples")
+
+
+@dataclass(frozen=True)
+class VehicleConfig:
+    """The vehicle itself. With a VIN, Cerberus looks up NHTSA safety recalls
+    for its make, model and year once a day (cerberus.recalls)."""
+    vin: str | None = None
+    recalls: bool = True
 
 
 @dataclass(frozen=True)
@@ -336,10 +345,25 @@ class Config:
     inverter_idle: inverter_idle_mod.Settings = inverter_idle_mod.DEFAULT_SETTINGS
     health_report: HealthReportConfig = HealthReportConfig()
     support: SupportConfig = SupportConfig()
+    vehicle: VehicleConfig = VehicleConfig()
     # The box's own Wi-Fi network (cerberus.wifiap, Core #53): on by default; run by its own root service.
     wifi_ap: wifiap_mod.Settings = wifiap_mod.Settings()
     # The GX on the box's second Ethernet port (cerberus.gxport, Core #53): on by default; its own root service.
     gx_port: gxport_mod.Settings = gxport_mod.Settings()
+
+
+def _parse_vehicle(raw: dict) -> VehicleConfig:
+    v = raw.get("vehicle") or {}
+    if not isinstance(v, dict):
+        raise ConfigError("vehicle must be a section, e.g. vehicle: {vin: ...}")
+    vin_raw = v.get("vin")
+    vin = None
+    if vin_raw is not None and str(vin_raw).strip():
+        vin = recalls_mod.normalize_vin(str(vin_raw))
+        if vin is None:
+            raise ConfigError(f"vehicle.vin: {str(vin_raw).strip()!r} is not a VIN "
+                              "(17 letters and digits, no I, O or Q)")
+    return VehicleConfig(vin=vin, recalls=_parse_bool(v.get("recalls", True), "vehicle.recalls"))
 
 
 def _parse_support(raw: dict) -> SupportConfig:
@@ -700,6 +724,8 @@ class UiConfig:
     # Net charge current that means another charger is on (bank.charge_on_a):
     # the UI's "is the van moving" test for phone positions (cerberus.phonefix).
     charge_on_a: float = 20.0
+    # The VIN the Chassis tab's recalls card is for; None with no VIN or vehicle.recalls off.
+    vin: str | None = None
     # Where the UI's footer points for its source code (AGPL-3.0 section 13).
     source_url: str = "https://github.com/kishg/Cerberus-Core"
 
@@ -811,6 +837,7 @@ def load_ui(path: str | Path) -> UiConfig:
         temperature_unit=_parse_temperature_unit(raw),
         source_url=str(u.get("source_url", UiConfig.source_url)),
         charge_on_a=bank.charge_on_a,
+        vin=(lambda v: v.vin if v.recalls else None)(_parse_vehicle(raw)),
     )
 
 
@@ -1107,4 +1134,5 @@ user_agent=str(w_raw.get("user_agent", DEFAULT_WEATHER_UA)).strip(),
         gx_port=_parse_gx_port(raw),
         health_report=_parse_health_report(raw, store),
         support=_parse_support(raw),
+        vehicle=_parse_vehicle(raw),
     )
