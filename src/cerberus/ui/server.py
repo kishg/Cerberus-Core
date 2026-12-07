@@ -73,6 +73,9 @@ cloud relay later):
                                   service item (cerberus.service_log); needs a session
   POST /api/v1/service/update     {id, ...the same fields}; needs a session
   POST /api/v1/service/delete     {id}; needs a session
+  POST /api/v1/recalls/checked    {campaigns: [...], checked: true|false}: the owner looked the
+                                  VIN up at NHTSA and marks those recalls checked, or undoes it
+                                  (cerberus.recalls); needs a session
   GET  /api/v1/victron/imports    imported VictronConnect settings files per device: what
                                   changed since the previous file, and the check against
                                   what the Cerbo publishes (cerberus.victron_imports)
@@ -114,7 +117,7 @@ from urllib.parse import parse_qs, quote, urlsplit
 from .. import config as cfg_mod
 from .. import blescan, detect, firstrun, health, learn, location, notes, phonefix, status
 from .. import gxport, healthreport, inverter_idle, localclient, service_log, storage, syncer, victron_imports, wifiap
-from .. import supportfile
+from .. import recalls, supportfile
 from ..secretstore import SecretStore
 from .. import settings as settings_mod
 from . import access, api, auth
@@ -398,8 +401,9 @@ def make_handler(app: App):
                 if ep == "now":
                     return self._json(200, api.now_view(conn, ctx, notes=self._notes()))
                 if ep == "chassis":
-                    return self._json(200, api.chassis_view(conn, ctx, notes=self._notes(),
-                                                            service=self._service()))
+                    return self._json(200, api.chassis_view(
+                        conn, ctx, notes=self._notes(), service=self._service(),
+                        recall_checks=recalls.read_checks(app.config_path, app.vin)))
                 if ep == "service":
                     return self._json(200, service_log.view(conn, self._service(), ctx.tz))
                 if ep == "status":
@@ -702,6 +706,19 @@ def make_handler(app: App):
                     if not app.sessions.valid(self._token()):
                         return self._json(401, {"error": "sign in (Settings) to change the service log"})
                     return self._service_post(ep, body, addr)
+                if ep == "recalls/checked":
+                    if not app.sessions.valid(self._token()):
+                        return self._json(401, {"error": "sign in (Settings) to mark recalls"})
+                    if not app.vin:
+                        return self._json(409, {"error": "set the VIN in Settings first"})
+                    try:
+                        marks = recalls.set_checked(app.config_path, app.vin, body.get("campaigns"),
+                                                    body.get("checked") is not False)
+                    except ValueError as err:
+                        return self._json(400, {"error": str(err)})
+                    log.info("recalls %s marked %s from %s", body.get("campaigns"),
+                             "checked" if body.get("checked") is not False else "unchecked", addr)
+                    return self._json(200, {"checked": marks})
                 if ep in ("victron/import", "victron/import/delete"):
                     if not app.sessions.valid(self._token()):
                         return self._json(401, {"error": "sign in (Settings) to import settings files"})

@@ -36,4 +36,5 @@ setup.yaml
 .cerberus-phone-fix.json
 .cerberus-notes.json
 .cerberus-service-log.json
+.cerberus-recalls.json
 .cerberus-victron/

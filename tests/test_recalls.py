@@ -184,5 +184,88 @@ def test_chassis_view_carries_recalls():
               "recalls": [{"campaign": "22V000001"}]}
     conn.execute("INSERT INTO kv(key, value) VALUES(?, ?)", (recalls.KV_KEY, json.dumps(stored)))
     out = api.chassis_view(conn, api.Context(vin=VIN), now=100)
-    assert out["recalls"]["recalls"] == [{"campaign": "22V000001"}]
+    assert out["recalls"]["recalls"] == [{"campaign": "22V000001", "marked_ts": None}]
     assert api.chassis_view(conn, api.Context(), now=100)["recalls"] is None
+
+
+# --- marking recalls checked ------------------------------------------------------------
+
+def test_marks_are_per_vin_and_undoable(tmp_path):
+    cfg = tmp_path / "config.yaml"
+    cfg.write_text("")
+    assert recalls.read_checks(cfg, VIN) == {}
+    assert recalls.set_checked(cfg, VIN, ["22v000001", "23V000002"], True, now=100) == \
+        {"22V000001": 100, "23V000002": 100}
+    recalls.set_checked(cfg, VIN, ["22V000001"], True, now=200)          # keeps the first mark
+    assert recalls.read_checks(cfg, VIN)["22V000001"] == 100
+    recalls.set_checked(cfg, VIN, ["23V000002"], False, now=300)
+    assert recalls.read_checks(cfg, VIN) == {"22V000001": 100}
+    assert recalls.read_checks(cfg, "2ABCD23EFGH456789") == {}           # another VIN's marks
+    assert (recalls.checks_path(cfg).stat().st_mode & 0o777) == 0o600
+    with pytest.raises(ValueError):
+        recalls.set_checked(cfg, VIN, [], True)
+    with pytest.raises(ValueError):
+        recalls.set_checked(cfg, VIN, ["../etc"], True)
+
+
+def test_damaged_marks_file_is_no_marks(tmp_path):
+    cfg = tmp_path / "config.yaml"
+    recalls.checks_path(cfg).write_text("{not json")
+    assert recalls.read_checks(cfg, VIN) == {}
+
+
+def test_view_carries_marks():
+    stored = {"vin": VIN, "checked_ts": 1, "ok_ts": 1,
+              "recalls": [{"campaign": "22V000001"}, {"campaign": "23V000002"}]}
+    v = recalls.view(stored, VIN, {"22V000001": 50})
+    assert [x["marked_ts"] for x in v["recalls"]] == [50, None] and v["unchecked"] == 1
+
+
+def test_marking_through_the_api(tmp_path):
+    import http.client
+    import shutil
+    import threading
+    from pathlib import Path
+    from cerberus.db import Db
+    from cerberus.ui import auth
+    from cerberus.ui.server import App, serve
+
+    cfg = tmp_path / "config.yaml"
+    shutil.copy(Path(__file__).resolve().parents[1] / "config.yaml", cfg)
+    (tmp_path / "setup.yaml").write_text(f"vehicle:\n  vin: {VIN}\n")
+    db = Db(str(tmp_path / "s.db"))
+    db.set_kv(recalls.KV_KEY, json.dumps({"vin": VIN, "checked_ts": 1, "ok_ts": 1, "error": None,
+                                          "vehicle": None, "recalls": [{"campaign": "22V000001"}]}))
+    httpd = serve(App.from_config(str(cfg), db._path), "127.0.0.1", 0)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    port = httpd.server_address[1]
+
+    def post(body, token=None):
+        c = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+        c.request("POST", "/api/v1/recalls/checked", body=json.dumps(body),
+                  headers={"Content-Type": "application/json",
+                           **({"Authorization": f"Bearer {token}"} if token else {})})
+        r = c.getresponse()
+        return r.status, json.loads(r.read())
+
+    def chassis():
+        c = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+        c.request("GET", "/api/v1/chassis")
+        return json.loads(c.getresponse().read())["recalls"]
+
+    try:
+        assert post({"campaigns": ["22V000001"]})[0] == 401
+        auth.set_pin(cfg, "2468")
+        c = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+        c.request("POST", "/api/v1/auth/login", body=json.dumps({"pin": "2468"}),
+                  headers={"Content-Type": "application/json"})
+        tok = json.loads(c.getresponse().read())["token"]
+        assert post({"campaigns": "22V000001"}, tok)[0] == 400
+        assert post({"campaigns": ["22V000001"], "checked": True}, tok)[0] == 200
+        r = chassis()
+        assert r["recalls"][0]["marked_ts"] and r["unchecked"] == 0
+        assert post({"campaigns": ["22V000001"], "checked": False}, tok)[0] == 200
+        assert chassis()["unchecked"] == 1
+    finally:
+        httpd.shutdown()
+        httpd.server_close()

@@ -74,8 +74,9 @@
         <ul class="events" id="chassis-checks"></ul>
       </section>
       <section class="card" id="recalls-card" hidden>
-        <h2>Safety recalls</h2>
+        <div class="card-head"><h2>Safety recalls</h2><button type="button" class="btn quiet" id="recalls-all" hidden>Mark all checked</button></div>
         <p class="sub" id="recalls-sub"></p>
+        <p class="msg" id="recalls-msg" hidden></p>
         <ul class="events" id="recalls-list"></ul>
         <p class="recalls-vin">To see which are still open on this van, enter its VIN at
           <a id="recalls-vin-link" target="_blank" rel="noopener noreferrer">NHTSA's recall search</a>:

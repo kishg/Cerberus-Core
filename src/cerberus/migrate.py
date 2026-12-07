@@ -37,7 +37,7 @@ import yaml
 
 from . import config as cfg_mod
 from . import envfile
-from . import notes, phonefix, secretstore, service_log, storage, victron_imports
+from . import notes, phonefix, recalls, secretstore, service_log, storage, victron_imports
 from . import settings as settings_mod
 from .ui import auth
 
@@ -101,7 +101,7 @@ def bundle(config_path: Path, db_path: Path, out: Path) -> dict:
     files[cfg_mod.SETUP_FILE] = "UI settings + new-box overrides"
 
     for name in (envfile.ENV_FILE, auth.PIN_FILE, phonefix.PHONE_FILE, notes.NOTES_FILE,
-                 service_log.SERVICE_FILE, storage.STORAGE_FILE):
+                 service_log.SERVICE_FILE, storage.STORAGE_FILE, recalls.CHECKS_FILE):
         src = config_path.with_name(name)
         if src.exists():
             shutil.copyfile(src, out / name)

@@ -387,17 +387,29 @@ function renderRecalls(r, now) {
     e.target.textContent = (await copyText(r.vin)) ? "Copied" : "Select it to copy";
   };
   const v = r.vehicle, what = v ? `${v.year} ${v.make} ${v.model}${v.series ? ` ${v.series}` : ""}` : `VIN ${r.vin}`;
+  const signedIn = !!token(), msg = document.getElementById("recalls-msg");
+  const mark = async (campaigns, checked) => {
+    msg.hidden = true;
+    try { await postJSON("/recalls/checked", { campaigns, checked }); loadChassis(); }
+    catch (err) { msg.textContent = err.message; msg.hidden = false; }
+  };
+  const unchecked = r.recalls.filter((x) => !x.marked_ts).map((x) => x.campaign);
+  const all = document.getElementById("recalls-all");
+  all.hidden = !(signedIn && unchecked.length);
+  all.onclick = () => mark(unchecked, true);
   const parts = [];
   if (!r.checked_ts) parts.push(`Not checked yet for ${what}. Cerberus asks NHTSA once it's online.`);
   else if (r.ok_ts) parts.push(`${r.recalls.length ? `${r.recalls.length} recall${r.recalls.length === 1 ? "" : "s"}` : "No recalls"} listed for the ${what}, from NHTSA ${ago(r.ok_ts, now)}.`);
   if (r.error) parts.push(r.error);
-  if (r.recalls.length) parts.push("NHTSA lists them for the model; a dealer may already have done some on this van.");
+  if (r.recalls.length && !unchecked.length) parts.push("You've checked them all for this van.");
+  else if (r.recalls.length) parts.push(`NHTSA lists them for the model; a dealer may already have done some on this van.${
+    unchecked.length < r.recalls.length ? ` ${unchecked.length} not checked yet.` : ""}`);
   sub.textContent = parts.join(" ");
   for (const x of r.recalls) {
-    const urgent = x.park_it || x.park_outside;
+    const urgent = !x.marked_ts && (x.park_it || x.park_outside);
     const li = el("li", { class: "recall" }), body = el("div", { class: "what" });
     const head = el("div", {}, x.component || "Recall");
-    if (x.first_seen && now - x.first_seen < RECALL_NEW_S) head.append(el("span", { class: "tag" }, "New"));
+    if (!x.marked_ts && x.first_seen && now - x.first_seen < RECALL_NEW_S) head.append(el("span", { class: "tag" }, "New"));
     if (x.park_it) head.append(el("span", { class: "tag" }, "Don't drive"));
     else if (x.park_outside) head.append(el("span", { class: "tag" }, "Park outside"));
     const det = el("details", {});
@@ -406,8 +418,14 @@ function renderRecalls(r, now) {
       if (text) det.append(el("p", {}, label + text));
     }
     body.append(head, det);
-    li.append(statusIcon(urgent ? "critical" : "warning"), body,
-      el("div", { class: "when" }, x.date ? dayOnlyDate(x.date) : ""));
+    const when = el("div", { class: "when" }, x.date ? dayOnlyDate(x.date) : "");
+    if (x.marked_ts) when.append(el("div", {}, `Checked ${dayOnly(x.marked_ts)}`));
+    if (signedIn) {
+      const b = el("button", { type: "button", class: "link-btn" }, x.marked_ts ? "Undo" : "Mark checked");
+      b.addEventListener("click", () => mark([x.campaign], !x.marked_ts));
+      const row = el("div", {}); row.append(b); when.append(row);
+    }
+    li.append(statusIcon(x.marked_ts ? "good" : urgent ? "critical" : "warning"), body, when);
     list.append(li);
   }
 }
