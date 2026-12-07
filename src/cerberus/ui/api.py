@@ -265,7 +265,8 @@ WARNING_STALE_S = 86400
 
 def chassis_view(conn: sqlite3.Connection, ctx: Context, now: int | None = None,
                  notes: list[dict] | None = None,
-                 service: list[dict] | None = None) -> dict:
+                 service: list[dict] | None = None,
+                 recall_checks: dict[str, int] | None = None) -> dict:
     """The Chassis tab: engine, chassis battery, fuel, DEF and odometer
     (vehicle_view), plus what an import adds (tyres, starter battery, fluid
     warnings, lock, service countdown), the chassis findings, the last few drives
@@ -317,7 +318,8 @@ def chassis_view(conn: sqlite3.Connection, ctx: Context, now: int | None = None,
                        "coolant_max_c": m.get("coolant_max_c")})
     out["drives"] = drives
     out["service_log"] = service_log.view(conn, service or [], ctx.tz)
-    out["recalls"] = recalls_mod.view(recalls_mod.load(_kv(conn, recalls_mod.KV_KEY)), ctx.vin)
+    out["recalls"] = recalls_mod.view(recalls_mod.load(_kv(conn, recalls_mod.KV_KEY)), ctx.vin,
+                                      recall_checks)
     return out
 
 
