@@ -72,6 +72,14 @@ header h1 { font-size: 18px; margin: 0; font-weight: 600; letter-spacing: 0.01em
   cursor: pointer; display: inline-flex; align-items: center; gap: 5px; flex: none;
 }
 .theme svg { flex: none; }
+#signin-dialog { border: 0; border-radius: 8px; padding: 18px; background: var(--surface); color: var(--text);
+  box-shadow: 0 0 0 1px var(--ring), 0 12px 40px rgba(0, 0, 0, .35); width: min(360px, calc(100vw - 32px)); }
+#signin-dialog::backdrop { background: rgba(0, 0, 0, .45); }
+#signin-dialog h2 { margin: 0 0 6px; }
+#signin-dialog .link-btn { margin-top: 10px; }
+.signin-hint { font-size: 13px; color: var(--text-2); }
+.signin-hint.inline { margin-left: 6px; }
+.signin-link { font-size: inherit; color: var(--accent, var(--text)); }
 
 nav { display: flex; gap: 4px; border-bottom: 1px solid var(--grid); margin-bottom: 16px; }
 nav a {
