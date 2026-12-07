@@ -373,7 +373,7 @@ function renderChassis(d) {
 }
 
 // NHTSA safety recalls for the VIN's make, model and year (cerberus.recalls). NHTSA's API can't say
-// whether one is still open on this VIN, so the card links to NHTSA's page for the VIN instead.
+// whether one is still open on this VIN, so the card shows the VIN to copy into NHTSA's search.
 const RECALL_NEW_S = 30 * 86400;
 function renderRecalls(r, now) {
   const card = document.getElementById("recalls-card");
@@ -382,6 +382,10 @@ function renderRecalls(r, now) {
   const list = document.getElementById("recalls-list"), sub = document.getElementById("recalls-sub");
   list.replaceChildren();
   document.getElementById("recalls-vin-link").href = r.vin_page;
+  document.getElementById("recalls-vin").textContent = r.vin;
+  document.getElementById("recalls-vin-copy").onclick = async (e) => {
+    e.target.textContent = (await copyText(r.vin)) ? "Copied" : "Select it to copy";
+  };
   const v = r.vehicle, what = v ? `${v.year} ${v.make} ${v.model}${v.series ? ` ${v.series}` : ""}` : `VIN ${r.vin}`;
   const parts = [];
   if (!r.checked_ts) parts.push(`Not checked yet for ${what}. Cerberus asks NHTSA once it's online.`);

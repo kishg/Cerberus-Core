@@ -153,7 +153,7 @@ def test_due():
 def test_view():
     assert recalls.view({"vin": VIN}, None) is None
     v = recalls.view(None, VIN)
-    assert v["vin_page"].endswith(VIN) and v["recalls"] == [] and v["checked_ts"] is None
+    assert v["vin_page"] == recalls.VIN_PAGE and v["vin"] == VIN and v["recalls"] == [] and v["checked_ts"] is None
     stale = recalls.view({"vin": "2ABCD23EFGH456789", "recalls": [{"campaign": "x"}], "checked_ts": 5}, VIN)
     assert stale["recalls"] == [] and stale["checked_ts"] is None
 
