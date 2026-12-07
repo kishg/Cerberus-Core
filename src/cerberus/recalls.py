@@ -11,8 +11,8 @@ What this can and can't say
 NHTSA's public recalls API lists recalls by make, model and year. It does not
 say whether a recall applies to *this* VIN or whether a dealer has already
 done it: that is only on NHTSA's own VIN look-up page, which has no API. So
-the Chassis tab lists the model's recalls and links to that page for this
-VIN, and never claims a recall is open or done.
+the Chassis tab lists the model's recalls, shows the VIN to copy and links to
+that page, and never claims a recall is open or done.
 
 vPIC names a model one way ("Sprinter", series "2500") and the recalls data
 another ("SPRINTER 2500"), so several spellings are asked and the answers
@@ -36,8 +36,10 @@ log = logging.getLogger(__name__)
 
 DECODE_URL = "https://vpic.nhtsa.dot.gov/api/vehicles/DecodeVinValues/{vin}?format=json"
 RECALLS_URL = "https://api.nhtsa.gov/recalls/recallsByVehicle?make={make}&model={model}&modelYear={year}"
-# NHTSA's own page for one VIN: whether each recall is still open on it.
-VIN_PAGE = "https://www.nhtsa.gov/recalls?vin={vin}"
+# NHTSA's recall search, where the owner types the VIN to see whether each recall is still open on
+# it. It can't be linked per VIN: the page ignores a ?vin= in the address, and the search sits behind
+# reCAPTCHA and asks the manufacturer, which sometimes answers with an error.
+VIN_PAGE = "https://www.nhtsa.gov/recalls"
 
 KV_KEY = "recalls.nhtsa"
 INTERVAL_S = 86400
@@ -179,7 +181,7 @@ def view(result: dict | None, vin: str | None) -> dict | None:
     if not vin:
         return None
     r = result if result and result.get("vin") == vin else None
-    return {"vin": vin, "vin_page": VIN_PAGE.format(vin=vin),
+    return {"vin": vin, "vin_page": VIN_PAGE,
             "checked_ts": r and r.get("checked_ts"), "ok_ts": r and r.get("ok_ts"),
             "vehicle": r and r.get("vehicle"), "recalls": (r or {}).get("recalls", []),
             "error": r and r.get("error")}
