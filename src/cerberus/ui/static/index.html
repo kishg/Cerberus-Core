@@ -30,10 +30,23 @@
       <h1 class="wordmark"><svg class="mark" viewBox="0 0 48 33" aria-hidden="true"><polygon points="9,5 12,12 16,15 15,22 9,21 2,23 1,20 7,14"/><polygon points="39,5 36,12 32,15 33,22 39,21 46,23 47,20 41,14"/><polygon points="18,3 21,10 27,10 30,3 31,16 24,27 17,16"/><polygon points="12,25 15,25 24,30 33,25 36,25 24,33"/></svg><span>CERBERUS</span><span class="where" id="where" hidden></span></h1>
       <div class="header-right">
         <div class="status" id="status" role="status" aria-live="polite"></div>
+        <button type="button" class="theme" id="signin-btn"></button>
         <button type="button" class="theme" id="theme" aria-label="Theme"></button>
       </div>
     </div>
   </header>
+  <dialog id="signin-dialog" aria-labelledby="signin-title">
+    <form method="dialog" id="signin-form">
+      <h2 id="signin-title">Sign in</h2>
+      <p class="sub" id="signin-why">Enter the settings PIN to make changes.</p>
+      <div class="lock-row">
+        <input type="password" id="signin-pin" inputmode="numeric" autocomplete="current-password" aria-label="PIN" placeholder="PIN">
+        <button type="submit" class="btn" id="signin-go" value="go">Sign in</button>
+      </div>
+      <div class="msg" id="signin-msg" role="status"></div>
+      <button type="button" class="link-btn" id="signin-cancel">Cancel</button>
+    </form>
+  </dialog>
   <div class="wrap">
     <div class="storage-banner" id="storage" hidden></div>
     <div class="storage-banner gx-banner" id="gx" role="status" hidden></div>
@@ -77,6 +90,7 @@
         <div class="card-head"><h2>Safety recalls</h2><button type="button" class="btn quiet" id="recalls-all" hidden>Mark all checked</button></div>
         <p class="sub" id="recalls-sub"></p>
         <p class="msg" id="recalls-msg" hidden></p>
+        <div id="recalls-signin"></div>
         <ul class="events" id="recalls-list"></ul>
         <p class="recalls-vin">To see which are still open on this van, enter its VIN at
           <a id="recalls-vin-link" target="_blank" rel="noopener noreferrer">NHTSA's recall search</a>:

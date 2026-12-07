@@ -93,6 +93,47 @@ const TOKEN_KEY = "cerberus.token";
 function token() { try { return localStorage.getItem(TOKEN_KEY); } catch (_) { return null; } }
 function setToken(t) {
   try { if (t) localStorage.setItem(TOKEN_KEY, t); else localStorage.removeItem(TOKEN_KEY); } catch (_) {}
+  if (typeof renderSigninButton === "function") renderSigninButton();
+}
+
+// ---------------------------------------------------------------- sign in, from anywhere
+// One PIN box for the whole UI: the top bar's Sign in and every "Sign in to ..." hint beside an
+// action open it, and the screen you're on refreshes in place with its buttons. Setting the first
+// PIN stays on Settings (it can only be done on the box itself).
+let pinIsSet = true;
+function renderSigninButton() {
+  const b = document.getElementById("signin-btn");
+  if (!b) return;
+  const signed = !!token();
+  b.textContent = signed ? "Sign out" : "Sign in";
+  b.setAttribute("aria-label", signed ? "Signed in. Sign out" : "Sign in to make changes");
+}
+function refreshView() {
+  setView(state.view);
+  pollNow();
+}
+function openSignin(why) {
+  if (!pinIsSet) { location.hash = "#settings"; return; }
+  const d = document.getElementById("signin-dialog");
+  document.getElementById("signin-why").textContent = why ? `Enter the settings PIN ${why}.` : "Enter the settings PIN to make changes.";
+  document.getElementById("signin-msg").textContent = "";
+  document.getElementById("signin-msg").className = "msg";
+  const pin = document.getElementById("signin-pin");
+  pin.value = "";
+  if (typeof d.showModal === "function") d.showModal(); else d.setAttribute("open", "");
+  pin.focus();
+}
+function closeSignin() {
+  const d = document.getElementById("signin-dialog");
+  if (typeof d.close === "function") d.close(); else d.removeAttribute("open");
+}
+// "Sign in to add a note": a link-styled button that opens the PIN box, then the rest as text.
+function signinHint(action, cls = "signin-hint") {
+  const p = el(cls.includes("inline") ? "span" : "p", { class: cls });
+  const b = el("button", { type: "button", class: "link-btn signin-link" }, "Sign in");
+  b.addEventListener("click", () => openSignin(action));
+  p.append(b, document.createTextNode(` ${action}.`));
+  return p;
 }
 
 async function getJSON(path) {
@@ -134,7 +175,7 @@ function renderInverter(ac, idle, d) {
     const waiting = Date.now() - inverterReq.at < 90000;
     if (inverterReq.error) action.append(el("p", { class: "detail" }, inverterReq.error));
     if (!token()) {
-      action.append(el("p", { class: "detail" }, "Sign in (Settings) to turn the inverter on from here."));
+      action.append(signinHint("to turn the inverter on from here", "detail"));
     } else {
       const btn = el("button", { type: "button", class: "btn" }, waiting ? "Turning on…" : "Turn inverter on");
       btn.disabled = waiting;
@@ -405,6 +446,9 @@ function renderRecalls(r, now) {
   else if (r.recalls.length) parts.push(`NHTSA lists them for the model; a dealer may already have done some on this van.${
     unchecked.length < r.recalls.length ? ` ${unchecked.length} not checked yet.` : ""}`);
   sub.textContent = parts.join(" ");
+  const hint = document.getElementById("recalls-signin");
+  hint.replaceChildren();
+  if (!signedIn && r.recalls.length) hint.append(signinHint("to mark recalls checked after looking the VIN up"));
   for (const x of r.recalls) {
     const urgent = !x.marked_ts && (x.park_it || x.park_outside);
     const li = el("li", { class: "recall" }), body = el("div", { class: "what" });
@@ -463,8 +507,7 @@ function renderServiceLog(d) {
   const sub = document.getElementById("svc-sub");
   sub.replaceChildren();
   if (!signed) {
-    sub.append(el("a", { href: "#settings" }, "Sign in"), document.createTextNode(
-      " to add service items: oil, tyres, brakes, repairs."));
+    sub.append(signinHint("to add service items: oil, tyres, brakes, repairs", "signin-hint inline"));
   } else if (!log.items.length) {
     sub.textContent = "Nothing yet. Add the work done on the van; trouble codes, the engine light and service resets appear here by themselves.";
   }
@@ -698,10 +741,7 @@ function notesBlock(f) {
     box.append(ul);
   }
   if (!signed) {
-    const p = el("p", { class: "help" });
-    p.append(el("a", { href: "#settings" }, "Sign in"), document.createTextNode(
-      " to add a note: what you checked or changed, so Cerberus can show whether it helped."));
-    box.append(p);
+    box.append(signinHint("to add a note: what you checked or changed, so Cerberus can show whether it helped", "help"));
     return box;
   }
   // Cleared by the data with no resolution yet: the form asks what fixed it.
@@ -856,10 +896,10 @@ function renderStorage(s) {
     if (s.until) text += s.due_passed ? `. It was due to end ${s.until}: back on the road?` : `, until ${s.until}`;
     text += ". Gaps are expected; battery and temperature warnings stay on.";
     box.append(el("span", {}, text));
-    if (signedIn) box.append(act("End storage", { on: false }));
+    box.append(signedIn ? act("End storage", { on: false }) : signinHint("to end storage mode", "signin-hint inline"));
   } else if (s.suggest) {
     box.append(el("span", {}, `${s.suggest} Is the van in storage?`));
-    if (signedIn) box.append(act("Yes, it's stored", { on: true }));
+    box.append(signedIn ? act("Yes, it's stored", { on: true }) : signinHint("to turn storage mode on", "signin-hint inline"));
   } else if (s.ended_reason && s.ended_reason.startsWith("drive") && s.changed_at &&
              Date.now() / 1000 - s.changed_at < 86400) {
     box.append(el("span", {}, `Storage ended when the van moved (${s.ended_reason.slice(7)}).`));
@@ -2349,6 +2389,23 @@ getJSON("/context").then((c) => {
 }).catch(() => {});
 
 applyTheme(theme);
+renderSigninButton();
+getJSON("/about").then((a) => { pinIsSet = a.pin_set !== false; }).catch(() => {});
+document.getElementById("signin-btn").addEventListener("click", async () => {
+  if (!token()) return openSignin();
+  try { await postJSON("/auth/logout", {}); } catch (_) {}
+  setToken(null); stopPhone(); refreshView();
+});
+document.getElementById("signin-cancel").addEventListener("click", closeSignin);
+document.getElementById("signin-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const msg = document.getElementById("signin-msg");
+  msg.className = "msg"; msg.textContent = "";
+  try {
+    const r = await postJSON("/auth/login", { pin: document.getElementById("signin-pin").value });
+    setToken(r.token); closeSignin(); startPhone(); refreshView();
+  } catch (err) { msg.className = "msg err"; msg.textContent = err.message; }
+});
 setView(viewFromHash());
 getJSON("/about").then((a) => { if (a.set_up === false && state.view === "now") location.hash = "#settings"; }).catch(() => {});
 startPhone();
