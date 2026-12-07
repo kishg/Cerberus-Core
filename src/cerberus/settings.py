@@ -177,6 +177,15 @@ SETTINGS = (
             "text", getter=lambda c: c.ha_mqtt.host),
     Setting("ha_mqtt.port", "Home Assistant", "Broker port",
             "Usually 1883.", "number", getter=lambda c: c.ha_mqtt.port),
+    Setting("vehicle.vin", "Vehicle", "VIN",
+            "The vehicle identification number (17 characters, on the windshield or the "
+            "registration). With it, Cerberus looks up NHTSA safety recalls for this make, "
+            "model and year once a day and lists them on the Chassis tab. The VIN is sent to "
+            "NHTSA (US government) for that, and nowhere else.",
+            "text", optional=True, getter=lambda c: c.vehicle.vin),
+    Setting("vehicle.recalls", "Vehicle", "Check for recalls",
+            "Look up NHTSA safety recalls for the VIN once a day.",
+            "bool", getter=lambda c: c.vehicle.recalls),
     Setting("weather.zip_code", "Location", "Home ZIP code",
             "Where the van lives, for the weather forecast when there is no GPS fix. "
             "Saving it looks up the home latitude and longitude below (once, at "

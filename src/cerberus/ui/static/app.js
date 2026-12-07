@@ -367,8 +367,51 @@ function renderChassis(d) {
       el("td", {}, fmtTempC(r.coolant_max_c)));
     db.append(tr);
   }
-  document.getElementById("chassis-empty").hidden = !!(tiles.children.length || d.drives.length || ty);
+  renderRecalls(d.recalls, d.now);
+  document.getElementById("chassis-empty").hidden = !!(tiles.children.length || d.drives.length || ty || d.recalls);
   renderServiceLog(d);
+}
+
+// NHTSA safety recalls for the VIN's make, model and year (cerberus.recalls). NHTSA's API can't say
+// whether one is still open on this VIN, so the card links to NHTSA's page for the VIN instead.
+const RECALL_NEW_S = 30 * 86400;
+function renderRecalls(r, now) {
+  const card = document.getElementById("recalls-card");
+  card.hidden = !r;
+  if (!r) return;
+  const list = document.getElementById("recalls-list"), sub = document.getElementById("recalls-sub");
+  list.replaceChildren();
+  document.getElementById("recalls-vin-link").href = r.vin_page;
+  const v = r.vehicle, what = v ? `${v.year} ${v.make} ${v.model}${v.series ? ` ${v.series}` : ""}` : `VIN ${r.vin}`;
+  const parts = [];
+  if (!r.checked_ts) parts.push(`Not checked yet for ${what}. Cerberus asks NHTSA once it's online.`);
+  else if (r.ok_ts) parts.push(`${r.recalls.length ? `${r.recalls.length} recall${r.recalls.length === 1 ? "" : "s"}` : "No recalls"} listed for the ${what}, from NHTSA ${ago(r.ok_ts, now)}.`);
+  if (r.error) parts.push(r.error);
+  if (r.recalls.length) parts.push("NHTSA lists them for the model; a dealer may already have done some on this van.");
+  sub.textContent = parts.join(" ");
+  for (const x of r.recalls) {
+    const urgent = x.park_it || x.park_outside;
+    const li = el("li", { class: "recall" }), body = el("div", { class: "what" });
+    const head = el("div", {}, x.component || "Recall");
+    if (x.first_seen && now - x.first_seen < RECALL_NEW_S) head.append(el("span", { class: "tag" }, "New"));
+    if (x.park_it) head.append(el("span", { class: "tag" }, "Don't drive"));
+    else if (x.park_outside) head.append(el("span", { class: "tag" }, "Park outside"));
+    const det = el("details", {});
+    det.append(el("summary", {}, `Campaign ${x.campaign}${x.over_the_air ? " · fixed over the air" : ""}`));
+    for (const [label, text] of [["", x.summary], ["Risk: ", x.consequence], ["Fix: ", x.remedy]]) {
+      if (text) det.append(el("p", {}, label + text));
+    }
+    body.append(head, det);
+    li.append(statusIcon(urgent ? "critical" : "warning"), body,
+      el("div", { class: "when" }, x.date ? dayOnlyDate(x.date) : ""));
+    list.append(li);
+  }
+}
+// "2022-10-21" as "Oct 21, 2022", without shifting the day by the time zone.
+function dayOnlyDate(iso) {
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" })
+    .format(new Date(Date.UTC(y, m - 1, d)));
 }
 
 // ---------------------------------------------------------------- Service log

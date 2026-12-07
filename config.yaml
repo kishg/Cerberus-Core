@@ -423,6 +423,13 @@ inverter_idle:
   morning_on: "07:00"    # null = button / by hand only
   quiet_start: null      # e.g. "18:00": never shut off in this window
   quiet_end: null
+vehicle:
+  # The VIN (Settings > Vehicle). With it, Cerberus asks NHTSA once a day for the
+  # safety recalls on this make, model and year and lists them on the Chassis tab
+  # (cerberus.recalls). NHTSA's API can't say which are still open on this VIN;
+  # the card links to NHTSA's page for the VIN for that. US vehicles only.
+  vin: null
+  recalls: true
 weather:
   # Outdoor conditions from met.no, stored in weather_samples alongside the
   # electrical data. This exists because the van's seasonal energy balance has

@@ -47,6 +47,7 @@ from .syncer import Syncer
 from . import healthreport as healthreport_mod
 from .govee_cloud import fetch as fetch_govee_cloud
 from .weather import fetch as fetch_weather
+from . import recalls as recalls_mod
 
 log = logging.getLogger("cerberus")
 
@@ -930,6 +931,8 @@ class Cerberus:
                     self._cabin_tick()
                 if self.cfg.weather.enabled:
                     self._weather_tick()
+                if self.cfg.vehicle.vin and self.cfg.vehicle.recalls:
+                    self._recalls_tick()
                 if self.cfg.govee_cloud.enabled and self.govee_api_key:
                     self._govee_cloud_tick()
                 if self.cfg.drives.enabled:
@@ -1181,6 +1184,30 @@ class Cerberus:
             )
         except Exception:
             log.exception("insert_weather_sample failed")
+
+    def _recalls_tick(self) -> None:
+        """Look up NHTSA recalls for the VIN (cerberus.recalls): once a day, an
+        hour after a failure, and straight away when the VIN changes. The due
+        time comes from the stored result, so a restart doesn't re-ask.
+
+        Same failure isolation as _weather_tick."""
+        now = int(time.time())
+        if now - getattr(self, "_recalls_tried_ts", 0) < 60:
+            return
+        vin = self.cfg.vehicle.vin
+        try:
+            prev = recalls_mod.load(self.db.get_kv(recalls_mod.KV_KEY))
+            if not recalls_mod.due(prev, vin, now):
+                return
+            self._recalls_tried_ts = now
+            result = recalls_mod.check(vin, self.cfg.weather.user_agent, prev, now, timeout=10)
+            self.db.set_kv(recalls_mod.KV_KEY, json.dumps(result))
+            if not result.get("error"):
+                log.info("recalls: %d for %s", len(result["recalls"]),
+                         " ".join(str(result["vehicle"][k]) for k in ("year", "make", "model")))
+        except Exception:
+            self._recalls_tried_ts = now
+            log.exception("recall check failed")
 
     def _govee_cloud_tick(self) -> None:
         """Store the cabin sensor's cloud reading, the fallback for BLE range.
