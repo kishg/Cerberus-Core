@@ -90,3 +90,51 @@ def test_close_closes_every_threads_connection():
             assert "closed" in str(e)
     # Touching the Db after close opens a fresh connection instead of failing.
     assert db.conn.execute("SELECT 1").fetchone() == (1,)
+
+
+def _write_from_a_short_lived_thread(db: Db) -> None:
+    t = threading.Thread(target=lambda: db.get_kv("x"))
+    t.start()
+    t.join()
+
+
+def test_connections_of_ended_threads_are_closed():
+    """Core #93: each forced MQTT reconnect starts a new paho thread, and every one of those
+    threads left its connection open (db + -wal descriptors) until the collector hit 1024."""
+    db = _db()
+    db.get_kv("x")                                # the main thread's connection
+    for _ in range(300):
+        _write_from_a_short_lived_thread(db)
+    assert db.open_connections <= 2               # this thread's, plus at most the last one
+
+
+def test_descriptors_stay_flat_across_many_threads():
+    fd_dir = "/proc/self/fd" if os.path.isdir("/proc/self/fd") else "/dev/fd"
+    db = _db()
+    db.get_kv("x")
+    _write_from_a_short_lived_thread(db)
+    start = len(os.listdir(fd_dir))
+    for _ in range(300):
+        _write_from_a_short_lived_thread(db)
+    assert len(os.listdir(fd_dir)) - start < 5
+
+
+def test_a_live_threads_connection_is_left_open():
+    db = _db()
+    ready, done = threading.Event(), threading.Event()
+    held = []
+
+    def worker():
+        held.append(db.conn)
+        ready.set()
+        done.wait(5)
+        held.append(db.conn.execute("SELECT 1").fetchone())   # still usable
+
+    t = threading.Thread(target=worker)
+    t.start()
+    ready.wait(5)
+    for _ in range(5):
+        _write_from_a_short_lived_thread(db)       # each reaps dead threads, not the live one
+    done.set()
+    t.join()
+    assert held[1] == (1,)
