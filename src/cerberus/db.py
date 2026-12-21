@@ -355,7 +355,9 @@ class Db:
         Path(path).parent.mkdir(parents=True, exist_ok=True)
         self._path = path
         self._local = threading.local()
-        self._conns: list[sqlite3.Connection] = []
+        # (owning thread, its connection): a thread's connection is closed once the thread has
+        # ended (_reap_dead), not kept until shutdown (Core #93).
+        self._conns: list[tuple[threading.Thread, sqlite3.Connection]] = []
         self._conns_lock = threading.Lock()
         self.conn.executescript(SCHEMA)
         self._migrate()
@@ -373,9 +375,32 @@ class Db:
             c.execute("PRAGMA journal_mode=WAL")
             c.execute("PRAGMA synchronous=NORMAL")
             self._local.conn = c
+            self._reap_dead()
             with self._conns_lock:
-                self._conns.append(c)
+                self._conns.append((threading.current_thread(), c))
         return c
+
+    def _reap_dead(self) -> None:
+        """Close the connections of threads that have ended.
+
+        Every forced MQTT reconnect starts a new paho network thread, and its first write opened
+        a new connection; the old thread's stayed open, two descriptors (db + -wal) each, until
+        the collector hit its 1024 limit (Core #93: 2.7 days with the GX feed flapping at home).
+        A thread that has ended can't use its connection again, so closing it here is safe.
+        """
+        with self._conns_lock:
+            dead = [c for t, c in self._conns if not t.is_alive()]
+            self._conns = [(t, c) for t, c in self._conns if t.is_alive()]
+        for c in dead:
+            try:
+                c.close()
+            except Exception:
+                pass
+
+    @property
+    def open_connections(self) -> int:
+        with self._conns_lock:
+            return len(self._conns)
 
     def _migrate(self) -> None:
         """Additive column migrations for databases created before a column existed.
@@ -462,7 +487,7 @@ class Db:
     def close(self) -> None:
         with self._conns_lock:
             conns, self._conns = self._conns, []
-        for c in conns:
+        for _t, c in conns:
             try:
                 c.close()
             except Exception:
