@@ -911,9 +911,11 @@ class Cerberus:
                     except Exception:
                         log.exception("publish_cerbo_online failed")
                     self._was_online = online
+                # Judged on the LAN heartbeat alone: while the VRM fallback delivers, its
+                # heartbeats keep `online` true, and a silent LAN session would never be rebuilt.
                 if should_force_reconnect(
-                    cerbo_online=online,
-                    ever_saw_heartbeat=self.last_heartbeat_ts > 0,
+                    cerbo_online=self.gx.lan_ok(time.time()),
+                    ever_saw_heartbeat=self.gx.lan_last is not None,
                     mqtt_connected=self.mqtt.is_connected,
                 ):
                     # Safe from here: this is the main loop, not a paho
@@ -963,7 +965,8 @@ class Cerberus:
     def _cloud_tick(self, now: float | None = None) -> None:
         """Run the VRM cloud relay while, and only while, the LAN link is down.
 
-        Started once the local client has been disconnected for
+        Down means disconnected, or connected with no fresh LAN heartbeat (the GX's broker
+        accepts us but sends nothing). Started once the local link has been down for
         cloud_after_seconds — long enough for host rotation to have had its
         go — and stopped the moment it reconnects, so the two never feed the
         handlers together for more than a tick. Nothing is published to the
@@ -971,7 +974,9 @@ class Cerberus:
         its bridge) is up.
         """
         now = time.time() if now is None else now
-        if self.mqtt.is_connected:
+        # "Up" means the GX's heartbeat is arriving over the LAN, not merely that its broker took
+        # our connection: a connected-but-silent GX must start the fallback too (Core #93).
+        if self.mqtt.is_connected and self.gx.lan_ok(now):
             self._local_down_since = None
             if self.cloud is not None:
                 log.warning("local MQTT back; stopping VRM cloud fallback")

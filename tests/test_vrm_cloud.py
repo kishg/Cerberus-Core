@@ -117,6 +117,12 @@ def tick(c, t):
     main_mod.Cerberus._cloud_tick(c, now=t)
 
 
+def lan_back(c, t):
+    """The local link delivering again: connected, and the GX's heartbeat arriving over it."""
+    c.mqtt.is_connected = True
+    c.gx.lan_heartbeat(now=t)
+
+
 def test_starts_only_after_the_local_link_has_been_down_long_enough(monkeypatch):
     c = _collector(monkeypatch)
     tick(c, 1000)
@@ -136,7 +142,7 @@ def test_stops_as_soon_as_local_reconnects(monkeypatch):
     tick(c, 0)
     tick(c, 200)
     cloud = c.cloud
-    c.mqtt.is_connected = True
+    lan_back(c, 210)
     tick(c, 210)
     assert cloud.stopped and c.cloud is None and c._local_down_since is None
     assert c.gx.cloud_started is None
@@ -145,7 +151,7 @@ def test_stops_as_soon_as_local_reconnects(monkeypatch):
 def test_a_brief_local_blip_never_starts_it(monkeypatch):
     c = _collector(monkeypatch)
     tick(c, 0)
-    c.mqtt.is_connected = True
+    lan_back(c, 100)
     tick(c, 100)
     c.mqtt.is_connected = False
     tick(c, 150)
@@ -165,3 +171,36 @@ def test_failed_start_backs_off(monkeypatch):
     assert c.cloud is None
     tick(c, 200 + main_mod.CLOUD_RETRY_SECONDS)
     assert c.cloud is not None
+
+
+def test_connected_but_silent_gx_starts_the_fallback(monkeypatch):
+    """Core #93: the GX's broker took the connection but sent nothing, so the fallback never ran."""
+    c = _collector(monkeypatch)
+    c.mqtt.is_connected = True           # no LAN heartbeat, ever
+    tick(c, 1000)
+    tick(c, 1179)
+    assert c.cloud is None
+    tick(c, 1180)
+    assert c.cloud is not None and c.cloud.started
+
+
+def test_a_stale_lan_heartbeat_counts_as_down(monkeypatch):
+    c = _collector(monkeypatch)
+    lan_back(c, 0)
+    tick(c, 0)
+    tick(c, 100)                         # heartbeat 100 s old: silent while connected
+    tick(c, 100 + 180)
+    assert c.cloud is not None
+
+
+def test_connected_alone_does_not_stop_a_running_fallback(monkeypatch):
+    c = _collector(monkeypatch)
+    tick(c, 0)
+    tick(c, 200)
+    cloud = c.cloud
+    c.mqtt.is_connected = True           # reconnected, still silent
+    tick(c, 210)
+    assert c.cloud is cloud and not cloud.stopped
+    c.gx.lan_heartbeat(now=220)
+    tick(c, 220)
+    assert cloud.stopped and c.cloud is None
